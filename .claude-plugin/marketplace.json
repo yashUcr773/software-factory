@@ -1,0 +1,12 @@
+{
+  "name": "software-factory",
+  "description": "Software Factory: a plan → test → build → critique → gate → document pipeline for Claude Code.",
+  "owner": { "name": "Yash Aggarwal" },
+  "plugins": [
+    {
+      "name": "software-factory",
+      "source": "./",
+      "description": "Multi-agent change-request pipeline with strict TDD, independent critics, a review gate, and in-repo docs and business rules."
+    }
+  ]
+}
