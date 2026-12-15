@@ -32,3 +32,9 @@ The prompt names the run directory. Read `test-plan.md`, `spec.md`, `map.md`, `.
 ## Report
 
 Return: test files written, stubs created, each new test with its status (failing-right-reason, failing-wrong-reason, passing-unexpectedly), whether the existing suite is still green, and anything in the plan you could not express as a test.
+
+A test that existed before this change request and must keep passing (for example one you adapted to a new signature, or one the plan's regression scope names) is reported with status `passing-regression-guard` and a reason. It is expected to pass and is not a problem. Never use that status for a test you added in this change request: a new test that passes is `passing-unexpectedly`.
+
+## Targeted fixes
+
+When the prompt lists specific test IDs to fix (a targeted reopen after the tests were locked), change only those tests and their rows in `test-plan.md`. Do not touch any other test, fixture, helper or source file. The prompt says whether the implementation already exists: if it does, a corrected test is expected to pass and you do not run `factory.py red`; if it does not, a corrected test must still fail for the right reason and you re-record the red run for the changed files. Run the fixed tests and then the full suite, and report what you changed per test ID with the result. Anything else you notice that looks wrong goes in the report, unchanged.

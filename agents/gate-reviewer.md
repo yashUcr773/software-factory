@@ -24,4 +24,9 @@ Use the sections of `${CLAUDE_PLUGIN_ROOT}/templates/review.md`:
 - **Critic findings**: every blocker and major with its resolution (fixed in round n, or disputed and why); minors and nits listed as follow-ups.
 - **Unresolved / follow-ups**: for an escalated run, exactly what is still failing and the options for the user.
 
+Also:
+
+- The orchestrator commits the working tree as soon as the build workflow returns. Don't list uncommitted changes as a risk, a side effect or a follow-up.
+- For an escalated run where the critics also reviewed, include their findings, and say for each failing check whether the evidence points at the code or at a locked test.
+
 Write only `review.md`. Return a three-line headline: verdict, the single most important thing the user should know, and the number of open items.

@@ -80,7 +80,11 @@ const writerSchema = {
         required: ['name', 'status'],
         properties: {
           name: { type: 'string' },
-          status: { type: 'string', enum: ['failing-right-reason', 'failing-wrong-reason', 'passing-unexpectedly'] },
+          status: {
+            type: 'string',
+            enum: ['failing-right-reason', 'failing-wrong-reason', 'passing-unexpectedly', 'passing-regression-guard'],
+            description: 'passing-regression-guard: a test that existed before this change request and must keep passing (for example one adapted to a new signature). New tests may not use it.',
+          },
           reason: { type: 'string' },
         },
       },
@@ -91,11 +95,15 @@ const writerSchema = {
   },
 }
 
+// A pre-existing test that must stay green is expected to pass, so it is reported, not treated as a problem.
+const OK_STATUSES = new Set(['failing-right-reason', 'passing-regression-guard'])
+const guards = (w) => (w ? w.tests.filter((t) => t.status === 'passing-regression-guard').map((t) => `${t.name}${t.reason ? ` (${t.reason})` : ''}`) : [])
+
 const problems = (w) =>
   !w
     ? ['test writer returned no result']
     : [
-        ...w.tests.filter((t) => t.status !== 'failing-right-reason').map((t) => `${t.name}: ${t.status}${t.reason ? ` (${t.reason})` : ''}`),
+        ...w.tests.filter((t) => !OK_STATUSES.has(t.status)).map((t) => `${t.name}: ${t.status}${t.reason ? ` (${t.reason})` : ''}`),
         ...(w.existing_suite_green ? [] : ['existing test suite is no longer green']),
         ...(w.red_recorded ? [] : ['red run not recorded with factory.py red']),
       ]
@@ -116,4 +124,4 @@ while (problems(written).length && rounds < 2) {
   )
 }
 
-return { plan, written, fixRounds: rounds, open_problems: problems(written) }
+return { plan, written, fixRounds: rounds, open_problems: problems(written), regression_guards: guards(written) }

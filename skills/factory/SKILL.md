@@ -106,10 +106,11 @@ Run workflow `software-factory:tests` with `{ "runDir", "mode", "models" }` (add
 
 ### ✋ Checkpoint 2: test cases
 
-Read `test-plan.md` and `tests-red.json`. Show: the number of cases by category (positive, negative, edge), the AC/BR coverage matrix, any uncovered criteria or spec gaps, any stubs the test writer created, any `open_problems` the workflow reported, and the red-run evidence (new tests fail, existing suite green). Then ask:
+Read `test-plan.md` and `tests-red.json`. Show: the number of cases by category (positive, negative, edge), the AC/BR coverage matrix, any uncovered criteria or spec gaps, any stubs the test writer created, any `open_problems` the workflow reported, the `regression_guards` (pre-existing tests that stay green on purpose; check each really existed at `base_sha`), and the red-run evidence (new tests fail, existing suite green). Then ask:
 
 - **Approve and lock the tests**
-- **Request changes** — collect them; `F advance tests_written` (stays), re-run the tests workflow with `feedback`, commit, show again.
+- **Fix specific tests** — for a few named test IDs that are wrong: run workflow `software-factory:fix-tests` with `{ "runDir", "cases": ["TC-n", …], "reason", "expect": "fail", "models" }`, then `F commit --stage tests -m "fix <ids>"` and show this checkpoint again with the diff of those tests.
+- **Request changes** — for broader changes: collect them; `F advance tests_written` (stays), re-run the tests workflow with `feedback`, commit, show again.
 - **Back to the spec** — for spec gaps that change behaviour: `F advance spec_drafted`, update the spec with the user, then re-approve and re-run tests.
 
 On approval: `F lock-tests`, `F advance tests_approved`, `F commit --stage tests -m "tests approved and locked"`.
@@ -124,11 +125,19 @@ Read `review.md` and `gate.json`. Show: the verdict and headline, the spec-vs-de
 
 - **Approve** (offered only when the gate passed)
 - **Request changes** — collect them; `F advance tests_approved`; re-run build with `feedback`.
-- **Reopen the tests** — when a locked test is wrong: `F advance tests_written`, re-run the tests workflow with the reason as `feedback`, back to checkpoint 2.
+- **Fix specific tests** — when named locked tests are wrong and the code is right (check the claim yourself against the spec and the test before offering this): see **Targeted test fix** below.
+- **Reopen the tests** — when the test design itself is wrong (missing cases, wrong behaviour across many tests): `F advance tests_written`, re-run the tests workflow with the reason as `feedback`, back to checkpoint 2.
 - **Back to the spec** — `F advance spec_drafted`.
-- For an **escalated** run, explain exactly what still fails and offer: give guidance and retry the build, reopen tests, revise the spec, or abort.
+- For an **escalated** run, explain exactly what still fails, with the critics' view of whether the code or a test is wrong, and offer: fix specific tests, give guidance and retry the build, reopen tests, revise the spec, or abort.
 
 On approval: `F advance review_approved`.
+
+### Targeted test fix
+
+1. `F advance tests_written --note "targeted fix: <ids>"`.
+2. Run workflow `software-factory:fix-tests` with `{ "runDir", "cases": ["TC-n", …], "reason": "<what is wrong and the correct behaviour>", "expect": "pass", "models" }`. Only the test writer runs, and it may change only those tests and their plan rows.
+3. Show the user the diff of the changed tests (`git diff -- <changed_files>`), the per-test result, any `problems`, and anything it reported as `out_of_scope`. Ask: **Approve and re-lock** / **Change something** / **Full reopen instead**.
+4. On approval: `F lock-tests`, `F advance tests_approved --note "<ids> fixed"`, `F commit --stage tests -m "fix <ids>; re-lock"`. Then re-run the build workflow with `feedback` that says the code is already in place, names the fixed tests, and lists any other open items from `review.md` the user wants addressed.
 
 ## 6. Record and close
 

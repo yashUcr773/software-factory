@@ -43,7 +43,7 @@ Run the factory skill on Opus or Fable: the skill sets `model: opus` because the
 | 3 | Tests | workflow `tests`: positive, negative and edge designers in parallel, consolidate, write tests, prove red | Sonnet | `test-plan.md`, test files, `tests-red.json` |
 | | **✋ Checkpoint 2** | | | approve, and the tests are locked (hashed) |
 | 4 | Build | workflow `build`: implement → gate → 3 critics → fix (≤ 2 rounds) → review | Sonnet, Opus | code, `gate.json`, `review.md` |
-| | **✋ Checkpoint 3** | | | approve, request changes, reopen tests or spec |
+| | **✋ Checkpoint 3** | | | approve, request changes, fix specific tests, reopen tests or spec |
 | 5 | Record | workflow `record` | Sonnet | CR doc, ADRs, business rules, changes index |
 
 There is a commit after each stage on the CR branch. The factory never pushes, opens a pull request or merges unless you ask.
@@ -54,7 +54,10 @@ The test writer is the only agent allowed to write tests. New tests must fail fo
 
 - A `PreToolUse` hook blocks any subagent other than the test writer from editing a locked test (Edit, Write, and shell commands such as `sed -i`, redirection, `rm`, `git checkout`).
 - The gate re-hashes every locked test, which catches anything the hook's heuristics miss.
-- Your main session is never blocked. To change a test on purpose, reopen the tests at checkpoint 3.
+- Your main session is never blocked. To change a test on purpose, use the paths at checkpoint 2 or 3:
+  - **Fix specific tests**: workflow `fix-tests` runs only the test writer on the test IDs you name, for example when a test has a wrong expected value and the code is right. You see the diff and approve it, and the tests are locked again. It takes minutes, not a full test-design run.
+  - **Reopen the tests**: the whole tests workflow runs again with your feedback, for when the test design itself is wrong.
+- A pre-existing test that has to stay green, such as one adapted to a new signature, is reported as a regression guard, not as a problem.
 
 ### Independent critics
 
@@ -64,7 +67,7 @@ After the gate passes, three read-only critics that never saw the build process 
 - **design**: reuse of existing code, simplicity, conventions, the right layer, and whether a clearly better approach exists.
 - **spec-fit**: every AC and BR delivered and tested, nothing in the non-goals built, no scope creep.
 
-Blocker and major findings go back to the implementer, and the gate and critics run again. After 2 fix rounds (configurable) the run escalates to you with exactly what is still open.
+Blocker and major findings go back to the implementer, and the gate and critics run again. After 2 fix rounds (configurable) the run escalates to you with exactly what is still open. If the gate is still failing then, the critics review anyway and say for each failure whether the code or the test is wrong, so an escalated report still carries their findings.
 
 ### Review gate
 
@@ -121,7 +124,7 @@ CLAUDE.md                a Software Factory section pointing to all of the above
 skills/factory/        orchestrator skill + grilling reference
 skills/init/           setup skill + stack detection reference
 agents/                10 role agents (mapper, test designer/writer, implementer, 3 critics, gate reviewer, scribe, check runner)
-workflows/             map.js, tests.js, build.js, record.js
+workflows/             map.js, tests.js, fix-tests.js, build.js, record.js
 hooks/hooks.json       locked-test guard
 scripts/factory.py     state, branches, locks, gate, coverage, docs (stdlib only)
 templates/             config, spec, test plan, review, CR doc, ADR, business rules

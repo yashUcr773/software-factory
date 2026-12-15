@@ -71,13 +71,16 @@ test('build: gate fails once then passes -> one fix round with the failure in th
   assert.match(rt.calls.filter((c) => c.type === 'implementer')[1].prompt, /AssertionError in csv/)
 })
 
-test('build: gate never passes -> escalated after max rounds, critics never run', async () => {
-  const rt = runtime({ implementer: impl, 'check-runner': gateFail, 'gate-reviewer': review })
+test('build: gate never passes -> escalated after max rounds, critics review once with the failures', async () => {
+  const rt = runtime({ implementer: impl, 'check-runner': gateFail, 'gate-reviewer': review, ...critics((n, p, o) => clean(o.agentType)) })
   const out = await run('build', rt, { runDir: 'r', maxFixRounds: 2 })
   assert.equal(out.status, 'escalated')
   assert.equal(out.fixRounds, 2)
-  assert.equal(rt.count('implementer'), 3)
-  assert.equal(rt.calls.filter((c) => c.type.startsWith('critic-')).length, 0)
+  assert.equal(rt.count('implementer'), 3, 'no extra fix round after the escalation critique')
+  const criticCalls = rt.calls.filter((c) => c.type.startsWith('critic-'))
+  assert.equal(criticCalls.length, 3)
+  assert.ok(criticCalls.every((c) => /AssertionError in csv/.test(c.prompt) && /code or the test is wrong/.test(c.prompt)))
+  assert.match(rt.calls.find((c) => c.type === 'gate-reviewer').prompt, /critics_on_escalation/)
   assert.match(out.escalationReason, /gate still failing/)
   assert.ok(out.gateFailures.length > 0)
 })
@@ -205,4 +208,72 @@ test('record: one scribe call', async () => {
   const res = { cr_doc: 'docs/changes/CR-001-x.md', adrs: [], business_rules: ['BR-001'], files: [], id_mapping: 'none' }
   const rt = runtime({ scribe: res })
   assert.deepEqual(await run('record', rt, { runDir: 'r' }), res)
+})
+
+test('build: review prompt tells the reviewer the orchestrator commits', async () => {
+  const rt = runtime({ implementer: impl, 'check-runner': gatePass, 'gate-reviewer': review, ...critics((n, p, o) => clean(o.agentType)) })
+  await run('build', rt, { runDir: 'r' })
+  assert.match(rt.calls.find((c) => c.type === 'gate-reviewer').prompt, /orchestrator commits the working tree/)
+})
+
+test('tests: a pre-existing test kept green as a regression guard is not a problem', async () => {
+  const withGuard = { ...good, tests: [...good.tests, { name: 'shows the app title', status: 'passing-regression-guard', reason: 'existing test, must stay green' }] }
+  const rt = runtime({ 'test-designer': designer, 'test-writer': withGuard })
+  const out = await run('tests', rt, { runDir: 'r' })
+  assert.equal(rt.count('test-writer'), 1, 'no fix round for a regression guard')
+  assert.deepEqual(out.open_problems, [])
+  assert.equal(out.regression_guards.length, 1)
+  assert.match(out.regression_guards[0], /shows the app title/)
+})
+
+test('tests: a new test that passes unexpectedly still triggers a fix round', async () => {
+  const passing = { ...good, tests: [{ name: 'TC-1', status: 'passing-unexpectedly' }] }
+  const rt = runtime({ 'test-designer': designer, 'test-writer': (n) => (n === 0 ? passing : good) })
+  const out = await run('tests', rt, { runDir: 'r' })
+  assert.equal(out.fixRounds, 1)
+  assert.deepEqual(out.open_problems, [])
+})
+
+const fixed = (ids, result = 'passing', extra = {}) => ({
+  changed_files: ['src/a.test.ts'], cases: ids.map((id) => ({ id, change: 'expected value corrected', result })),
+  targeted_run_green: result === 'passing', full_suite_green: result === 'passing', notes: '', ...extra,
+})
+
+test('fix-tests: one test-writer call scoped to the named tests; clean result has no problems', async () => {
+  const rt = runtime({ 'test-writer': fixed(['TC-04', 'TC-19']) })
+  const out = await run('fix-tests', rt, { runDir: 'r', cases: ['TC-04', 'TC-19'], reason: 'expected value 10x too big' })
+  assert.equal(rt.count('test-writer'), 1)
+  const prompt = rt.calls[0].prompt
+  assert.match(prompt, /only these tests are wrong: TC-04, TC-19/)
+  assert.match(prompt, /expected value 10x too big/)
+  assert.match(prompt, /expected to pass/)
+  assert.equal(out.expect, 'pass')
+  assert.deepEqual(out.problems, [])
+})
+
+test('fix-tests: flags tests outside the list, missing reports and a red suite', async () => {
+  const rt = runtime({ 'test-writer': { ...fixed(['TC-04', 'TC-99']), full_suite_green: false } })
+  const out = await run('fix-tests', rt, { runDir: 'r', cases: ['TC-04', 'TC-06'], reason: 'r' })
+  assert.ok(out.problems.some((p) => /TC-06: not reported/.test(p)))
+  assert.ok(out.problems.some((p) => /TC-99: changed but not in the approved list/.test(p)))
+  assert.ok(out.problems.includes('full suite is not green'))
+})
+
+test('fix-tests: before a build (expect fail) corrected tests must stay red and the red run is re-recorded', async () => {
+  const rt = runtime({ 'test-writer': fixed(['TC-04'], 'failing') })
+  const out = await run('fix-tests', rt, { runDir: 'r', cases: ['TC-04'], reason: 'r', expect: 'fail' })
+  assert.match(rt.calls[0].prompt, /factory\.py red/)
+  assert.deepEqual(out.problems, [], 'a red suite is expected before a build')
+  const rt2 = runtime({ 'test-writer': fixed(['TC-04'], 'passing') })
+  const out2 = await run('fix-tests', rt2, { runDir: 'r', cases: ['TC-04'], reason: 'r', expect: 'fail' })
+  assert.match(out2.problems[0], /TC-04: passing, expected failing/)
+})
+
+test('fix-tests: retries once when the writer returns nothing; needs cases and a reason', async () => {
+  const rt = runtime({ 'test-writer': (n) => (n === 0 ? null : fixed(['TC-04'])) })
+  const out = await run('fix-tests', rt, { runDir: 'r', cases: ['TC-04'], reason: 'r' })
+  assert.equal(rt.count('test-writer'), 2)
+  assert.deepEqual(out.problems, [])
+  await assert.rejects(run('fix-tests', runtime({}), { runDir: 'r', cases: [], reason: 'r' }), /at least one test ID/)
+  await assert.rejects(run('fix-tests', runtime({}), { runDir: 'r', cases: ['TC-1'] }), /args.reason/)
 })
