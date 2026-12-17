@@ -86,7 +86,10 @@ def emit(obj, code: int = 0):
 
 def run(cmd, cwd: Path, check: bool = True, shell: bool = False, timeout: int | None = None):
     proc = subprocess.run(
-        cmd, cwd=str(cwd), capture_output=True, text=True, shell=shell, timeout=timeout
+        # errors="replace": git diff and test output can contain bytes that are not UTF-8
+        # (for example a binary file git treats as text); they must never crash the gate.
+        cmd, cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace",
+        shell=shell, timeout=timeout,
     )
     if check and proc.returncode != 0:
         shown = cmd if isinstance(cmd, str) else " ".join(cmd)
@@ -487,7 +490,8 @@ def run_check(root: Path, name: str, cmd: str | None, timeout: int) -> dict:
         return {"name": name, "status": "skipped", "detail": "not configured"}
     try:
         proc = subprocess.run(
-            cmd, cwd=str(root), shell=True, capture_output=True, text=True, timeout=timeout
+            cmd, cwd=str(root), shell=True, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=timeout,
         )
     except subprocess.TimeoutExpired:
         return {"name": name, "status": "fail", "command": cmd, "detail": f"timed out after {timeout}s"}

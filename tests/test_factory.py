@@ -393,6 +393,29 @@ class ChangedLinesTests(unittest.TestCase):
         finally:
             repo.close()
 
+    def test_non_utf8_text_file_in_diff_does_not_crash(self):
+        # A PDF without NUL bytes is diffed as text by git; its marker line is not UTF-8.
+        repo = Repo()
+        try:
+            base = sh("git rev-parse HEAD", repo.path).stdout.strip()
+            (repo.path / "fixture.pdf").write_bytes(b"%PDF-1.7\n%\xbf\xf7\xa2\xfe\n1 0 obj\n<<>>\nendobj\n")
+            sh("git add -A && git commit -qm fixture", repo.path)
+            (repo.path / "src" / "app.py").write_text("def add(a, b):\n    return a + b\n\ndef sub(a, b):\n    return a - b\n")
+            ch = factory.changed_lines(repo.path, base)
+            self.assertEqual(ch["src/app.py"], {3, 4, 5})
+            self.assertIn("fixture.pdf", ch)
+        finally:
+            repo.close()
+
+    def test_check_output_with_invalid_utf8_is_captured(self):
+        repo = Repo()
+        try:
+            out = factory.run_check(repo.path, "tests", "printf 'ok \\277 done'", 30)
+            self.assertEqual(out["status"], "pass")
+            self.assertIn("ok", out["output_tail"])
+        finally:
+            repo.close()
+
 
 class GuardHookTests(unittest.TestCase):
     def setUp(self):
