@@ -1,7 +1,7 @@
 {
   "name": "software-factory",
   "displayName": "Software Factory",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "A multi-agent pipeline for feature work: grill the requirement, map the code, write failing tests first, implement, critique, gate, and document every change request.",
   "author": {
     "name": "Yash Aggarwal"

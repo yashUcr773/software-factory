@@ -202,6 +202,63 @@ test('map: three angles in parallel then a merge on sonnet', async () => {
   assert.equal(out.anglesCompleted, 3)
   assert.equal(rt.calls[0].opts.model, 'haiku')
   assert.equal(rt.calls[3].opts.model, 'sonnet')
+  assert.deepEqual(out.anglesMissing, [])
+})
+
+test('map: questions are optional in the angle schema and listed before findings', async () => {
+  const rt = runtime({
+    'codebase-mapper': (n, p) =>
+      /angle: merge/.test(p)
+        ? { mapPath: 'r/map.md', summary: 's', questions: [] }
+        : { angle: 'x', summary: 's', findings: 'f' },
+  })
+  const out = await run('map', rt, { runDir: 'r', request: 'add export' })
+  const schema = rt.calls[0].opts.schema
+  assert.ok(!schema.required.includes('questions'))
+  const keys = Object.keys(schema.properties)
+  assert.ok(keys.indexOf('questions') < keys.indexOf('findings'))
+  assert.match(rt.calls[0].prompt, /do not put the questions inside findings/)
+  const mergePrompt = rt.calls.find((c) => /angle: merge/.test(c.prompt)).prompt
+  assert.match(mergePrompt, /"questions": \[\]/)
+  assert.equal(out.anglesCompleted, 3)
+})
+
+test('map: a failed angle is retried once and then counts as completed', async () => {
+  let impactTries = 0
+  const rt = runtime({
+    'codebase-mapper': (n, p) => {
+      if (/angle: merge/.test(p)) return { mapPath: 'r/map.md', summary: 's', questions: [] }
+      if (/angle: impact/.test(p) && impactTries++ === 0) throw new Error('schema retry cap exceeded')
+      return { angle: 'x', summary: 's', findings: 'f', questions: [] }
+    },
+  })
+  const out = await run('map', rt, { runDir: 'r', request: 'add export' })
+  assert.equal(impactTries, 2)
+  assert.match(rt.calls.find((c) => c.opts.label === 'impact (retry)').prompt, /previous attempt/)
+  assert.equal(out.anglesCompleted, 3)
+  assert.deepEqual(out.anglesMissing, [])
+  assert.doesNotMatch(rt.calls.at(-1).prompt, /These angles failed/)
+})
+
+test('map: an angle that fails twice is reported and the merge is told to cover it', async () => {
+  const rt = runtime({
+    'codebase-mapper': (n, p) => {
+      if (/angle: merge/.test(p)) return { mapPath: 'r/map.md', summary: 's', questions: [] }
+      if (/angle: tests-risk/.test(p)) throw new Error('schema retry cap exceeded')
+      return { angle: 'x', summary: 's', findings: 'f', questions: [] }
+    },
+  })
+  const out = await run('map', rt, { runDir: 'r', request: 'add export' })
+  assert.equal(rt.calls.filter((c) => /angle: tests-risk/.test(c.prompt)).length, 2)
+  assert.equal(out.anglesCompleted, 2)
+  assert.deepEqual(out.anglesMissing, ['tests-risk'])
+  assert.match(rt.calls.at(-1).prompt, /These angles failed and have no findings: tests-risk/)
+})
+
+test('map: every angle failing twice stops before the merge', async () => {
+  const rt = runtime({ 'codebase-mapper': () => { throw new Error('down') } })
+  await assert.rejects(run('map', rt, { runDir: 'r', request: 'add export' }), /every angle failed/)
+  assert.equal(rt.count('codebase-mapper'), 6)
 })
 
 test('record: one scribe call', async () => {

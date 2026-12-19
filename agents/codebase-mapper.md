@@ -29,6 +29,10 @@ The prompt gives you the run directory (`.factory/runs/CR-…`), the change requ
 - Record questions only the requester can answer (business intent, not things the code answers) as open questions.
 - Write files only when your angle is `merge` or `conventions`, and only to the path named above.
 
+## Returning an angle
+
+When the workflow asks for structured output, return `questions` as its own array of strings (one question per item, `[]` if there are none). Do not fold the questions into `findings`. Keep `findings` compact (about 6,000 characters at most): cite locations instead of quoting code.
+
 ## map.md format (merge angle)
 
 ```

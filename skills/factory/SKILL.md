@@ -78,7 +78,7 @@ Source adapters (GitHub, ClickUp, Jira) will plug in here later: they produce th
 ## 2. Map
 
 Run workflow `software-factory:map` with `{ "runDir": "<run_dir>", "request": "<request text>", "models": {…} }`.
-When it returns, run `F advance mapped`. Read `map.md` (not the raw findings).
+When it returns, run `F advance mapped`. Read `map.md` (not the raw findings). The workflow retries a failed angle once; if `anglesMissing` is still not empty, tell the user which angle is missing (the merge covers it as a first pass) and offer to rerun the map.
 
 ## 3. Grill and spec
 
